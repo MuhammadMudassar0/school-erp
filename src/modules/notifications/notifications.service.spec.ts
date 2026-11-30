@@ -1,5 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { NotificationsService } from './notifications.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
@@ -15,6 +15,7 @@ describe('NotificationsService', () => {
       create: vi.fn(),
       update: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
   };
 
@@ -37,8 +38,7 @@ describe('NotificationsService', () => {
     sendMock.mockResolvedValue({ success: true });
     prisma.notification.update.mockResolvedValue({ id: 'n1', status: NotificationStatus.SENT });
 
-    await service.send({
-      tenantId: 't1',
+    await service.send('t1', {
       recipientPhone: '+92300',
       channel: 'WHATSAPP',
       template: 'GENERAL',
@@ -62,8 +62,7 @@ describe('NotificationsService', () => {
     sendMock.mockResolvedValue({ success: false, failureReason: 'simulated' });
     prisma.notification.update.mockResolvedValue({ id: 'n1', status: NotificationStatus.FAILED });
 
-    await service.send({
-      tenantId: 't1',
+    await service.send('t1', {
       recipientPhone: '+00000000000',
       channel: 'SMS',
       template: 'GENERAL',
@@ -79,23 +78,31 @@ describe('NotificationsService', () => {
   });
 
   it('rejects a delivery-status update on a notification that is not SENT', async () => {
-    prisma.notification.findUnique.mockResolvedValue({ id: 'n1', status: NotificationStatus.QUEUED });
+    prisma.notification.findFirst.mockResolvedValue({ id: 'n1', status: NotificationStatus.QUEUED });
 
-    await expect(service.updateDeliveryStatus('n1', { status: 'DELIVERED' })).rejects.toThrow(
+    await expect(service.updateDeliveryStatus('t1', 'n1', { status: 'DELIVERED' })).rejects.toThrow(
       BadRequestException,
     );
   });
 
   it('accepts a delivery-status update on a SENT notification', async () => {
-    prisma.notification.findUnique.mockResolvedValue({ id: 'n1', status: NotificationStatus.SENT });
+    prisma.notification.findFirst.mockResolvedValue({ id: 'n1', status: NotificationStatus.SENT });
     prisma.notification.update.mockResolvedValue({ id: 'n1', status: NotificationStatus.DELIVERED });
 
-    await service.updateDeliveryStatus('n1', { status: 'DELIVERED' });
+    await service.updateDeliveryStatus('t1', 'n1', { status: 'DELIVERED' });
 
+    expect(prisma.notification.findFirst).toHaveBeenCalledWith({ where: { id: 'n1', tenantId: 't1' } });
     const [{ where, data }] = prisma.notification.update.mock.calls[0] as [
       { where: { id: string }; data: { status: NotificationStatus } },
     ];
     expect(where).toEqual({ id: 'n1' });
     expect(data.status).toBe(NotificationStatus.DELIVERED);
+  });
+
+  it('throws NotFoundException for a notification that belongs to a different tenant', async () => {
+    // findFirst scoped by tenantId returns null for a cross-tenant id, same as a missing one.
+    prisma.notification.findFirst.mockResolvedValue(null);
+
+    await expect(service.findOne('t1', 'belongs-to-t2')).rejects.toThrow(NotFoundException);
   });
 });

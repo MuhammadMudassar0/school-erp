@@ -14,10 +14,10 @@ export class NotificationsService {
     @Inject(NOTIFICATION_PROVIDER) private readonly provider: NotificationProvider,
   ) {}
 
-  async send(input: SendNotificationInput) {
+  async send(tenantId: string, input: SendNotificationInput) {
     const notification = await this.prisma.notification.create({
       data: {
-        tenantId: input.tenantId,
+        tenantId,
         recipientPhone: input.recipientPhone,
         channel: input.channel,
         template: input.template,
@@ -28,14 +28,15 @@ export class NotificationsService {
     return this.attemptDelivery(notification.id);
   }
 
-  retry(id: string) {
+  async retry(tenantId: string, id: string) {
+    await this.findOne(tenantId, id);
     return this.attemptDelivery(id);
   }
 
-  findAll(query: ListNotificationsInput) {
+  findAll(tenantId: string, query: ListNotificationsInput) {
     return this.prisma.notification.findMany({
       where: {
-        tenantId: query.tenantId,
+        tenantId,
         ...(query.recipientPhone ? { recipientPhone: query.recipientPhone } : {}),
         ...(query.channel ? { channel: query.channel } : {}),
         ...(query.status ? { status: query.status } : {}),
@@ -44,9 +45,9 @@ export class NotificationsService {
     });
   }
 
-  findOne(id: string) {
+  findOne(tenantId: string, id: string) {
     return findOrThrow(
-      () => this.prisma.notification.findUnique({ where: { id } }),
+      () => this.prisma.notification.findFirst({ where: { id, tenantId } }),
       `Notification ${id} not found`,
     );
   }
@@ -55,8 +56,8 @@ export class NotificationsService {
   // SMS gateway would call once the message actually reaches the device —
   // the console provider above can't know that, so this lets the rest of
   // the flow (status tracking, read receipts later) be exercised now.
-  async updateDeliveryStatus(id: string, input: UpdateDeliveryStatusInput) {
-    const notification = await this.findOne(id);
+  async updateDeliveryStatus(tenantId: string, id: string, input: UpdateDeliveryStatusInput) {
+    const notification = await this.findOne(tenantId, id);
     if (notification.status !== NotificationStatus.SENT) {
       throw new BadRequestException(
         `Cannot set delivery status on a notification that is ${notification.status}, not SENT`,
@@ -73,7 +74,14 @@ export class NotificationsService {
   }
 
   private async attemptDelivery(id: string) {
-    const notification = await this.findOne(id);
+    // Not tenant-scoped here: both call sites (send, retry) already resolved
+    // and verified `id` against the caller's tenantId before reaching this
+    // point, the same way Fees' recordPayment verifies via findOne once and
+    // then operates on the bare id for the actual mutation.
+    const notification = await findOrThrow(
+      () => this.prisma.notification.findUnique({ where: { id } }),
+      `Notification ${id} not found`,
+    );
     const result = await this.provider.send({
       recipientPhone: notification.recipientPhone,
       channel: notification.channel,
