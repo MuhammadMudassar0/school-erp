@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { admissionStatusEnum } from './admission-status.enum.js';
 
 export const updateAdmissionStatusSchema = z.object({
-  status: z.enum(['APPLIED', 'WAITLISTED', 'OFFERED', 'ENROLLED', 'REJECTED']),
+  status: admissionStatusEnum,
 });
 
 export type UpdateAdmissionStatusInput = z.infer<typeof updateAdmissionStatusSchema>;

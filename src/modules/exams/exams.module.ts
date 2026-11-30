@@ -4,6 +4,6 @@ import { ExamsController } from './exams.controller.js';
 
 @Module({
   providers: [ExamsService],
-  controllers: [ExamsController]
+  controllers: [ExamsController],
 })
 export class ExamsModule {}

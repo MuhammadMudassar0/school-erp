@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { findOrThrow } from '../../common/prisma/find-or-throw.js';
 import { AdmissionStatus } from '../../generated/prisma/enums.js';
 import type { CreateAdmissionInput } from './dto/create-admission.schema.js';
 import type { ListAdmissionsInput } from './dto/list-admissions.schema.js';
@@ -16,35 +17,34 @@ const ALLOWED_TRANSITIONS: Record<AdmissionStatus, AdmissionStatus[]> = {
 export class AdmissionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(input: CreateAdmissionInput) {
+  create(tenantId: string, input: CreateAdmissionInput) {
     return this.prisma.admission.create({
       data: {
-        tenantId: input.tenantId,
+        tenantId,
         applicant: input.applicant,
       },
     });
   }
 
-  findAll(query: ListAdmissionsInput) {
+  findAll(tenantId: string, query: ListAdmissionsInput) {
     return this.prisma.admission.findMany({
       where: {
-        tenantId: query.tenantId,
+        tenantId,
         ...(query.status ? { status: query.status } : {}),
       },
       orderBy: { createdAt: 'asc' },
     });
   }
 
-  async findOne(id: string) {
-    const admission = await this.prisma.admission.findUnique({ where: { id } });
-    if (!admission) {
-      throw new NotFoundException(`Admission ${id} not found`);
-    }
-    return admission;
+  findOne(tenantId: string, id: string) {
+    return findOrThrow(
+      () => this.prisma.admission.findFirst({ where: { id, tenantId } }),
+      `Admission ${id} not found`,
+    );
   }
 
-  async updateStatus(id: string, nextStatus: AdmissionStatus) {
-    const admission = await this.findOne(id);
+  async updateStatus(tenantId: string, id: string, nextStatus: AdmissionStatus) {
+    const admission = await this.findOne(tenantId, id);
     const allowed = ALLOWED_TRANSITIONS[admission.status];
     if (!allowed.includes(nextStatus)) {
       throw new BadRequestException(

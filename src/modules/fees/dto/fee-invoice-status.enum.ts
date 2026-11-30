@@ -1,0 +1,1 @@
+export const FEE_INVOICE_STATUS_VALUES = ['PENDING', 'PARTIALLY_PAID', 'PAID', 'OVERDUE'] as const;
