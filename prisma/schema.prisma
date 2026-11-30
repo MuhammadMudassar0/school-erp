@@ -47,15 +47,15 @@ enum UserRole {
 }
 
 model User {
-  id        String   @id @default(cuid())
-  tenantId  String
-  tenant    Tenant   @relation(fields: [tenantId], references: [id])
-  email     String?
-  phone     String?
-  role      UserRole
-  createdAt DateTime @default(now())
+  id           String   @id @default(cuid())
+  tenantId     String
+  tenant       Tenant   @relation(fields: [tenantId], references: [id])
+  email        String   @unique // global, not per-tenant: a person's login identity is one account
+  passwordHash String
+  phone        String?
+  role         UserRole
+  createdAt    DateTime @default(now())
 
-  @@unique([tenantId, email])
   @@index([tenantId])
 }
 
