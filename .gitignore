@@ -9,3 +9,9 @@ src/generated/
 .DS_Store
 .idea/
 .vscode/
+
+# AI coding agent reference docs — kept locally, not pushed
+AGENTS.md
+CLAUDE.md
+.agents/
+.claude/
