@@ -21,12 +21,12 @@ model Trust {
 }
 
 model Tenant {
-  id          String   @id @default(cuid())
-  name        String
-  trustId     String?
-  trust       Trust?   @relation(fields: [trustId], references: [id])
-  province    String // Punjab | Sindh | KP | Balochistan | Islamabad
-  createdAt   DateTime @default(now())
+  id        String   @id @default(cuid())
+  name      String
+  trustId   String?
+  trust     Trust?   @relation(fields: [trustId], references: [id])
+  province  String // Punjab | Sindh | KP | Balochistan | Islamabad
+  createdAt DateTime @default(now())
 
   users      User[]
   students   Student[]
@@ -55,8 +55,8 @@ model User {
   role      UserRole
   createdAt DateTime @default(now())
 
-  @@index([tenantId])
   @@unique([tenantId, email])
+  @@index([tenantId])
 }
 
 enum AdmissionStatus {
@@ -114,39 +114,51 @@ enum AttendanceStatus {
 }
 
 model AttendanceRecord {
-  id        String           @id @default(cuid())
-  tenantId  String
-  studentId String
-  student   Student          @relation(fields: [studentId], references: [id])
-  date      DateTime
-  status    AttendanceStatus
+  id         String           @id @default(cuid())
+  tenantId   String
+  studentId  String
+  student    Student          @relation(fields: [studentId], references: [id])
+  date       DateTime
+  status     AttendanceStatus
   capturedBy String // biometric | rfid | qr | manual | facial
-  createdAt DateTime         @default(now())
+  createdAt  DateTime         @default(now())
 
   @@unique([studentId, date])
   @@index([tenantId, date])
 }
 
+enum ExamScheme {
+  LOCAL_BOARD // marks out of totalMarks, graded via the local-board percentage bands
+  O_A_LEVEL // a letter grade (A*/A/B/C/D/E) converted to an IBCC equivalence percentage
+}
+
 model Exam {
-  id        String   @id @default(cuid())
-  tenantId  String
-  name      String
-  board     String // e.g. "FBISE", "BISE Lahore", "O-Level"
-  createdAt DateTime @default(now())
+  id         String     @id @default(cuid())
+  tenantId   String
+  name       String
+  board      String // e.g. "FBISE", "BISE Lahore", "O-Level"
+  scheme     ExamScheme @default(LOCAL_BOARD)
+  totalMarks Float? // required for LOCAL_BOARD, unused for O_A_LEVEL
+  createdAt  DateTime   @default(now())
 
   results ExamResult[]
+
+  @@index([tenantId])
 }
 
 model ExamResult {
-  id        String  @id @default(cuid())
-  tenantId  String
-  examId    String
-  exam      Exam    @relation(fields: [examId], references: [id])
-  studentId String
-  student   Student @relation(fields: [studentId], references: [id])
-  marks     Float
-  grade     String? // resolved via the board-specific grading engine, not stored as source of truth
+  id                   String  @id @default(cuid())
+  tenantId             String
+  examId               String
+  exam                 Exam    @relation(fields: [examId], references: [id])
+  studentId            String
+  student              Student @relation(fields: [studentId], references: [id])
+  marks                Float? // LOCAL_BOARD only
+  letterGrade          String? // O_A_LEVEL only: A*, A, B, C, D, E
+  equivalentPercentage Float? // O_A_LEVEL only: IBCC-aligned equivalence, for cross-scheme ranking
+  grade                String? // resolved display grade for either scheme, via the grading engine
 
+  @@unique([examId, studentId])
   @@index([tenantId, examId])
 }
 

@@ -1,4 +1,93 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { PrismaService } from '../../prisma/prisma.service.js';
+import { findOrThrow } from '../../common/prisma/find-or-throw.js';
+import { ExamScheme } from '../../generated/prisma/enums.js';
+import { gradeFromMarks, equivalencePercentageFor } from './grading-engine.js';
+import type { CreateExamInput } from './dto/create-exam.schema.js';
+import type { ListExamsInput } from './dto/list-exams.schema.js';
+import type { RecordResultInput } from './dto/record-result.schema.js';
+import type { ListStudentResultsInput } from './dto/list-student-results.schema.js';
 
 @Injectable()
-export class ExamsService {}
+export class ExamsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  create(input: CreateExamInput) {
+    return this.prisma.exam.create({ data: input });
+  }
+
+  findAll(query: ListExamsInput) {
+    return this.prisma.exam.findMany({
+      where: { tenantId: query.tenantId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  findOne(id: string) {
+    return findOrThrow(() => this.prisma.exam.findUnique({ where: { id } }), `Exam ${id} not found`);
+  }
+
+  async recordResult(examId: string, input: RecordResultInput) {
+    const exam = await this.findOne(examId);
+    const resolved = this.resolveResult(exam, input);
+
+    return this.prisma.examResult.upsert({
+      where: { examId_studentId: { examId, studentId: input.studentId } },
+      create: { tenantId: exam.tenantId, examId, studentId: input.studentId, ...resolved },
+      update: resolved,
+    });
+  }
+
+  // The rank list for an exam: every result ordered by a scheme-appropriate
+  // comparable score (percentage for LOCAL_BOARD, IBCC equivalence for
+  // O_A_LEVEL) so the two schemes stay independently rankable without being
+  // forced onto one scale.
+  async rankList(examId: string) {
+    const exam = await this.findOne(examId);
+    const results = await this.prisma.examResult.findMany({ where: { examId } });
+
+    const withScore = results.map((result) => ({
+      ...result,
+      score: this.round2(
+        exam.scheme === ExamScheme.LOCAL_BOARD
+          ? ((result.marks ?? 0) / (exam.totalMarks ?? 1)) * 100
+          : result.equivalentPercentage ?? 0,
+      ),
+    }));
+
+    return withScore.sort((a, b) => b.score - a.score);
+  }
+
+  findResultsForStudent(query: ListStudentResultsInput) {
+    return this.prisma.examResult.findMany({
+      where: { tenantId: query.tenantId, studentId: query.studentId },
+      include: { exam: true },
+      orderBy: { exam: { createdAt: 'desc' } },
+    });
+  }
+
+  private round2(value: number): number {
+    return Math.round(value * 100) / 100;
+  }
+
+  private resolveResult(exam: { scheme: ExamScheme; totalMarks: number | null }, input: RecordResultInput) {
+    if (exam.scheme === ExamScheme.LOCAL_BOARD) {
+      if (input.marks === undefined) {
+        throw new BadRequestException('This exam requires marks, not a letterGrade');
+      }
+      if (exam.totalMarks === null) {
+        throw new BadRequestException('Exam is missing totalMarks, cannot resolve a grade');
+      }
+      return { marks: input.marks, grade: gradeFromMarks(input.marks, exam.totalMarks) };
+    }
+
+    if (input.letterGrade === undefined) {
+      throw new BadRequestException('This exam requires a letterGrade, not marks');
+    }
+    return {
+      letterGrade: input.letterGrade,
+      grade: input.letterGrade,
+      equivalentPercentage: equivalencePercentageFor(input.letterGrade),
+    };
+  }
+}
