@@ -78,21 +78,32 @@ model Admission {
   @@index([tenantId, status])
 }
 
+enum StudentStatus {
+  ACTIVE
+  GRADUATED
+  TRANSFERRED_OUT
+}
+
 model Student {
-  id         String   @id @default(cuid())
-  tenantId   String
-  tenant     Tenant   @relation(fields: [tenantId], references: [id])
-  firstName  String
-  lastName   String
-  classLabel String
-  section    String?
-  createdAt  DateTime @default(now())
+  id            String        @id @default(cuid())
+  tenantId      String
+  tenant        Tenant        @relation(fields: [tenantId], references: [id])
+  firstName     String
+  lastName      String
+  dateOfBirth   DateTime
+  classLabel    String
+  section       String?
+  guardianName  String
+  guardianPhone String
+  status        StudentStatus @default(ACTIVE)
+  createdAt     DateTime      @default(now())
 
   attendance AttendanceRecord[]
   grades     ExamResult[]
   invoices   FeeInvoice[]
 
   @@index([tenantId, classLabel])
+  @@index([tenantId, status])
 }
 
 enum AttendanceStatus {
