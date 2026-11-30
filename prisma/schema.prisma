@@ -1,0 +1,182 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// MVP uses a shared schema with tenantId scoping on every row. Each tenant
+// is one school/campus; a Trust groups campuses. Moving to schema-per-tenant
+// later is a migration, not a rewrite, as long as every query stays scoped
+// by tenantId (enforce this in a Prisma middleware / repository base class,
+// never per-call).
+
+model Trust {
+  id        String   @id @default(cuid())
+  name      String
+  createdAt DateTime @default(now())
+  tenants   Tenant[]
+}
+
+model Tenant {
+  id          String   @id @default(cuid())
+  name        String
+  trustId     String?
+  trust       Trust?   @relation(fields: [trustId], references: [id])
+  province    String // Punjab | Sindh | KP | Balochistan | Islamabad
+  createdAt   DateTime @default(now())
+
+  users      User[]
+  students   Student[]
+  admissions Admission[]
+  fees       FeeInvoice[]
+
+  @@index([trustId])
+}
+
+enum UserRole {
+  SUPER_ADMIN
+  TRUST_ADMIN
+  CAMPUS_ADMIN
+  TEACHER
+  ACCOUNTANT
+  PARENT
+  STUDENT
+}
+
+model User {
+  id        String   @id @default(cuid())
+  tenantId  String
+  tenant    Tenant   @relation(fields: [tenantId], references: [id])
+  email     String?
+  phone     String?
+  role      UserRole
+  createdAt DateTime @default(now())
+
+  @@index([tenantId])
+  @@unique([tenantId, email])
+}
+
+enum AdmissionStatus {
+  APPLIED
+  WAITLISTED
+  OFFERED
+  ENROLLED
+  REJECTED
+}
+
+model Admission {
+  id        String          @id @default(cuid())
+  tenantId  String
+  tenant    Tenant          @relation(fields: [tenantId], references: [id])
+  status    AdmissionStatus @default(APPLIED)
+  applicant Json // name, DOB, guardian info — kept flexible pre-enrollment
+  createdAt DateTime        @default(now())
+
+  @@index([tenantId, status])
+}
+
+model Student {
+  id         String   @id @default(cuid())
+  tenantId   String
+  tenant     Tenant   @relation(fields: [tenantId], references: [id])
+  firstName  String
+  lastName   String
+  classLabel String
+  section    String?
+  createdAt  DateTime @default(now())
+
+  attendance AttendanceRecord[]
+  grades     ExamResult[]
+  invoices   FeeInvoice[]
+
+  @@index([tenantId, classLabel])
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  LEAVE
+}
+
+model AttendanceRecord {
+  id        String           @id @default(cuid())
+  tenantId  String
+  studentId String
+  student   Student          @relation(fields: [studentId], references: [id])
+  date      DateTime
+  status    AttendanceStatus
+  capturedBy String // biometric | rfid | qr | manual | facial
+  createdAt DateTime         @default(now())
+
+  @@unique([studentId, date])
+  @@index([tenantId, date])
+}
+
+model Exam {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  board     String // e.g. "FBISE", "BISE Lahore", "O-Level"
+  createdAt DateTime @default(now())
+
+  results ExamResult[]
+}
+
+model ExamResult {
+  id        String  @id @default(cuid())
+  tenantId  String
+  examId    String
+  exam      Exam    @relation(fields: [examId], references: [id])
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id])
+  marks     Float
+  grade     String? // resolved via the board-specific grading engine, not stored as source of truth
+
+  @@index([tenantId, examId])
+}
+
+enum FeeInvoiceStatus {
+  PENDING
+  PARTIALLY_PAID
+  PAID
+  OVERDUE
+}
+
+model FeeInvoice {
+  id        String           @id @default(cuid())
+  tenantId  String
+  tenant    Tenant           @relation(fields: [tenantId], references: [id])
+  studentId String
+  student   Student          @relation(fields: [studentId], references: [id])
+  amount    Decimal          @db.Decimal(12, 2)
+  dueDate   DateTime
+  status    FeeInvoiceStatus @default(PENDING)
+  createdAt DateTime         @default(now())
+
+  payments FeePayment[]
+
+  @@index([tenantId, status])
+}
+
+enum PaymentProvider {
+  JAZZCASH
+  EASYPAISA
+  RAAST
+  CASH
+}
+
+model FeePayment {
+  id          String          @id @default(cuid())
+  invoiceId   String
+  invoice     FeeInvoice      @relation(fields: [invoiceId], references: [id])
+  provider    PaymentProvider
+  providerRef String? // provider transaction id, for idempotent webhook handling
+  amount      Decimal         @db.Decimal(12, 2)
+  paidAt      DateTime        @default(now())
+
+  @@unique([provider, providerRef])
+}
