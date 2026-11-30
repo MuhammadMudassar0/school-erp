@@ -6,20 +6,19 @@ import { Prisma } from '../../generated/prisma/client.js';
 import type { CreateFeeInvoiceInput } from './dto/create-fee-invoice.schema.js';
 import type { ListFeeInvoicesInput } from './dto/list-fee-invoices.schema.js';
 import type { RecordPaymentInput } from './dto/record-payment.schema.js';
-import type { ListDefaultersInput } from './dto/list-defaulters.schema.js';
 
 @Injectable()
 export class FeesService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(input: CreateFeeInvoiceInput) {
-    return this.prisma.feeInvoice.create({ data: input });
+  create(tenantId: string, input: CreateFeeInvoiceInput) {
+    return this.prisma.feeInvoice.create({ data: { ...input, tenantId } });
   }
 
-  findAll(query: ListFeeInvoicesInput) {
+  findAll(tenantId: string, query: ListFeeInvoicesInput) {
     return this.prisma.feeInvoice.findMany({
       where: {
-        tenantId: query.tenantId,
+        tenantId,
         ...(query.studentId ? { studentId: query.studentId } : {}),
         ...(query.status ? { status: query.status } : {}),
       },
@@ -27,15 +26,15 @@ export class FeesService {
     });
   }
 
-  findOne(id: string) {
+  findOne(tenantId: string, id: string) {
     return findOrThrow(
-      () => this.prisma.feeInvoice.findUnique({ where: { id }, include: { payments: true } }),
+      () => this.prisma.feeInvoice.findFirst({ where: { id, tenantId }, include: { payments: true } }),
       `Fee invoice ${id} not found`,
     );
   }
 
-  async recordPayment(invoiceId: string, input: RecordPaymentInput) {
-    const invoice = await this.findOne(invoiceId);
+  async recordPayment(tenantId: string, invoiceId: string, input: RecordPaymentInput) {
+    const invoice = await this.findOne(tenantId, invoiceId);
 
     return this.prisma.$transaction(async (tx) => {
       const payment = await this.createPaymentIdempotently(tx, invoiceId, input);
@@ -58,10 +57,10 @@ export class FeesService {
   // Marking an invoice OVERDUE isn't a state a payment transitions it into — it's
   // a read-time fact (unpaid + past due date), computed here rather than stored,
   // so it can never go stale or race against a payment landing at the same moment.
-  async listDefaulters(query: ListDefaultersInput) {
+  async listDefaulters(tenantId: string) {
     const invoices = await this.prisma.feeInvoice.findMany({
       where: {
-        tenantId: query.tenantId,
+        tenantId,
         status: { not: FeeInvoiceStatus.PAID },
         dueDate: { lt: new Date() },
       },

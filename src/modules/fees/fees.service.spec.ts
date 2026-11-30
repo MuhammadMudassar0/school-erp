@@ -20,7 +20,7 @@ describe('FeesService', () => {
   };
   const prisma = {
     feeInvoice: {
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(tx)),
   };
@@ -36,15 +36,19 @@ describe('FeesService', () => {
   });
 
   it('marks an invoice PAID once total payments reach the invoice amount', async () => {
-    prisma.feeInvoice.findUnique.mockResolvedValue({
+    prisma.feeInvoice.findFirst.mockResolvedValue({
       id: 'inv1',
       amount: new Prisma.Decimal(1000),
     });
     tx.feePayment.create.mockResolvedValue({ id: 'pay1', amount: new Prisma.Decimal(1000) });
     tx.feePayment.aggregate.mockResolvedValue({ _sum: { amount: new Prisma.Decimal(1000) } });
 
-    await service.recordPayment('inv1', { provider: 'CASH', amount: 1000 });
+    await service.recordPayment('t1', 'inv1', { provider: 'CASH', amount: 1000 });
 
+    expect(prisma.feeInvoice.findFirst).toHaveBeenCalledWith({
+      where: { id: 'inv1', tenantId: 't1' },
+      include: { payments: true },
+    });
     expect(tx.feeInvoice.update).toHaveBeenCalledWith({
       where: { id: 'inv1' },
       data: { status: FeeInvoiceStatus.PAID },
@@ -52,14 +56,14 @@ describe('FeesService', () => {
   });
 
   it('marks an invoice PARTIALLY_PAID when payments are less than the amount', async () => {
-    prisma.feeInvoice.findUnique.mockResolvedValue({
+    prisma.feeInvoice.findFirst.mockResolvedValue({
       id: 'inv1',
       amount: new Prisma.Decimal(1000),
     });
     tx.feePayment.create.mockResolvedValue({ id: 'pay1', amount: new Prisma.Decimal(400) });
     tx.feePayment.aggregate.mockResolvedValue({ _sum: { amount: new Prisma.Decimal(400) } });
 
-    await service.recordPayment('inv1', { provider: 'CASH', amount: 400 });
+    await service.recordPayment('t1', 'inv1', { provider: 'CASH', amount: 400 });
 
     expect(tx.feeInvoice.update).toHaveBeenCalledWith({
       where: { id: 'inv1' },
@@ -68,14 +72,14 @@ describe('FeesService', () => {
   });
 
   it('returns the existing payment on a duplicate provider+providerRef instead of creating another', async () => {
-    prisma.feeInvoice.findUnique.mockResolvedValue({
+    prisma.feeInvoice.findFirst.mockResolvedValue({
       id: 'inv1',
       amount: new Prisma.Decimal(1000),
     });
     tx.feePayment.findUnique.mockResolvedValue({ id: 'existing-pay', amount: new Prisma.Decimal(1000) });
     tx.feePayment.aggregate.mockResolvedValue({ _sum: { amount: new Prisma.Decimal(1000) } });
 
-    const result = await service.recordPayment('inv1', {
+    const result = await service.recordPayment('t1', 'inv1', {
       provider: 'JAZZCASH',
       providerRef: 'tx-123',
       amount: 1000,
@@ -86,8 +90,15 @@ describe('FeesService', () => {
   });
 
   it('throws NotFoundException for a missing invoice', async () => {
-    prisma.feeInvoice.findUnique.mockResolvedValue(null);
+    prisma.feeInvoice.findFirst.mockResolvedValue(null);
 
-    await expect(service.findOne('missing')).rejects.toThrow(NotFoundException);
+    await expect(service.findOne('t1', 'missing')).rejects.toThrow(NotFoundException);
+  });
+
+  it('throws NotFoundException for an invoice that belongs to a different tenant', async () => {
+    // findFirst scoped by tenantId returns null for a cross-tenant id, same as a missing one.
+    prisma.feeInvoice.findFirst.mockResolvedValue(null);
+
+    await expect(service.findOne('t1', 'belongs-to-t2')).rejects.toThrow(NotFoundException);
   });
 });
