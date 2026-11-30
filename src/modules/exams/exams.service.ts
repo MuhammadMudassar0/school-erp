@@ -4,7 +4,6 @@ import { findOrThrow } from '../../common/prisma/find-or-throw.js';
 import { ExamScheme } from '../../generated/prisma/enums.js';
 import { gradeFromMarks, equivalencePercentageFor } from './grading-engine.js';
 import type { CreateExamInput } from './dto/create-exam.schema.js';
-import type { ListExamsInput } from './dto/list-exams.schema.js';
 import type { RecordResultInput } from './dto/record-result.schema.js';
 import type { ListStudentResultsInput } from './dto/list-student-results.schema.js';
 
@@ -12,23 +11,26 @@ import type { ListStudentResultsInput } from './dto/list-student-results.schema.
 export class ExamsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(input: CreateExamInput) {
-    return this.prisma.exam.create({ data: input });
+  create(tenantId: string, input: CreateExamInput) {
+    return this.prisma.exam.create({ data: { ...input, tenantId } });
   }
 
-  findAll(query: ListExamsInput) {
+  findAll(tenantId: string) {
     return this.prisma.exam.findMany({
-      where: { tenantId: query.tenantId },
+      where: { tenantId },
       orderBy: { createdAt: 'desc' },
     });
   }
 
-  findOne(id: string) {
-    return findOrThrow(() => this.prisma.exam.findUnique({ where: { id } }), `Exam ${id} not found`);
+  findOne(tenantId: string, id: string) {
+    return findOrThrow(
+      () => this.prisma.exam.findFirst({ where: { id, tenantId } }),
+      `Exam ${id} not found`,
+    );
   }
 
-  async recordResult(examId: string, input: RecordResultInput) {
-    const exam = await this.findOne(examId);
+  async recordResult(tenantId: string, examId: string, input: RecordResultInput) {
+    const exam = await this.findOne(tenantId, examId);
     const resolved = this.resolveResult(exam, input);
 
     return this.prisma.examResult.upsert({
@@ -42,8 +44,8 @@ export class ExamsService {
   // comparable score (percentage for LOCAL_BOARD, IBCC equivalence for
   // O_A_LEVEL) so the two schemes stay independently rankable without being
   // forced onto one scale.
-  async rankList(examId: string) {
-    const exam = await this.findOne(examId);
+  async rankList(tenantId: string, examId: string) {
+    const exam = await this.findOne(tenantId, examId);
     const results = await this.prisma.examResult.findMany({ where: { examId } });
 
     const withScore = results.map((result) => ({
@@ -58,9 +60,9 @@ export class ExamsService {
     return withScore.sort((a, b) => b.score - a.score);
   }
 
-  findResultsForStudent(query: ListStudentResultsInput) {
+  findResultsForStudent(tenantId: string, query: ListStudentResultsInput) {
     return this.prisma.examResult.findMany({
-      where: { tenantId: query.tenantId, studentId: query.studentId },
+      where: { tenantId, studentId: query.studentId },
       include: { exam: true },
       orderBy: { exam: { createdAt: 'desc' } },
     });

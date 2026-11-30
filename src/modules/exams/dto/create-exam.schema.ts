@@ -1,10 +1,8 @@
 import { z } from 'zod';
-import { tenantIdSchema } from '../../../common/schemas/common.schema.js';
 import { EXAM_SCHEME_VALUES } from './exam-scheme.enum.js';
 
 export const createExamSchema = z
   .object({
-    tenantId: tenantIdSchema,
     name: z.string().min(1),
     board: z.string().min(1),
     scheme: z.enum(EXAM_SCHEME_VALUES).default('LOCAL_BOARD'),
