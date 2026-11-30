@@ -7,6 +7,9 @@ async function bootstrap() {
     instrument: ObserveInstrument,
   });
   app.useGlobalPipes(new StandardSchemaValidationPipe());
+  app.enableCors({
+    origin: process.env.CORS_ORIGINS?.split(',') ?? ['http://localhost:3000', 'http://localhost:3001'],
+  });
   await app.listen(process.env.PORT ?? 3000);
 }
 await bootstrap();
