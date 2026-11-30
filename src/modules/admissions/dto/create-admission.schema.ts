@@ -1,0 +1,18 @@
+import { z } from 'zod';
+
+export const applicantSchema = z.object({
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  dateOfBirth: z.iso.date(),
+  classAppliedFor: z.string().min(1),
+  guardianName: z.string().min(1),
+  guardianPhone: z.string().min(1),
+  quota: z.enum(['GENERAL', 'EWS', 'DG']).default('GENERAL'),
+});
+
+export const createAdmissionSchema = z.object({
+  tenantId: z.string().min(1),
+  applicant: applicantSchema,
+});
+
+export type CreateAdmissionInput = z.infer<typeof createAdmissionSchema>;
