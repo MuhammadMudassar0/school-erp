@@ -11,7 +11,7 @@ describe('AttendanceService', () => {
     attendanceRecord: {
       upsert: vi.fn(),
       findMany: vi.fn(),
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
   };
 
@@ -28,8 +28,7 @@ describe('AttendanceService', () => {
     const date = new Date('2026-01-10');
     prisma.attendanceRecord.upsert.mockResolvedValue({ id: '1', status: AttendanceStatus.PRESENT });
 
-    await service.mark({
-      tenantId: 't1',
+    await service.mark('t1', {
       studentId: 's1',
       date,
       status: AttendanceStatus.PRESENT,
@@ -47,8 +46,7 @@ describe('AttendanceService', () => {
     const date = new Date('2026-01-10');
     prisma.attendanceRecord.upsert.mockResolvedValue({ id: '1' });
 
-    await service.markBulk({
-      tenantId: 't1',
+    await service.markBulk('t1', {
       date,
       capturedBy: 'biometric',
       records: [
@@ -61,9 +59,19 @@ describe('AttendanceService', () => {
   });
 
   it('throws NotFoundException for a missing record', async () => {
-    prisma.attendanceRecord.findUnique.mockResolvedValue(null);
+    prisma.attendanceRecord.findFirst.mockResolvedValue(null);
 
-    await expect(service.findOne('missing')).rejects.toThrow(NotFoundException);
+    await expect(service.findOne('t1', 'missing')).rejects.toThrow(NotFoundException);
+  });
+
+  it('throws NotFoundException for a record that belongs to a different tenant', async () => {
+    // findFirst scoped by tenantId returns null for a cross-tenant id, same as a missing one.
+    prisma.attendanceRecord.findFirst.mockResolvedValue(null);
+
+    await expect(service.findOne('t1', 'belongs-to-t2')).rejects.toThrow(NotFoundException);
+    expect(prisma.attendanceRecord.findFirst).toHaveBeenCalledWith({
+      where: { id: 'belongs-to-t2', tenantId: 't1' },
+    });
   });
 
   it('computes a summary counting PRESENT and LATE as attended', async () => {
@@ -75,7 +83,7 @@ describe('AttendanceService', () => {
       { status: AttendanceStatus.LEAVE },
     ]);
 
-    const result = await service.summary({ tenantId: 't1', studentId: 's1' });
+    const result = await service.summary('t1', { studentId: 's1' });
 
     expect(result.totalDays).toBe(5);
     expect(result.present).toBe(2);
@@ -88,7 +96,7 @@ describe('AttendanceService', () => {
   it('returns a zero percentage summary when there are no records', async () => {
     prisma.attendanceRecord.findMany.mockResolvedValue([]);
 
-    const result = await service.summary({ tenantId: 't1', studentId: 's1' });
+    const result = await service.summary('t1', { studentId: 's1' });
 
     expect(result.totalDays).toBe(0);
     expect(result.attendancePercentage).toBe(0);

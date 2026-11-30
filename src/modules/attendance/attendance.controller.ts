@@ -1,5 +1,8 @@
-import { Body, Controller, Get, Param, Post, Query } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { CurrentUser } from '@nestjs/authentication';
 import { AttendanceService } from './attendance.service.js';
+import { Roles } from '../../common/auth/roles.decorator.js';
+import { RolesGuard } from '../../common/auth/roles.guard.js';
 import { markAttendanceSchema, type MarkAttendanceInput } from './dto/mark-attendance.schema.js';
 import {
   markBulkAttendanceSchema,
@@ -10,33 +13,41 @@ import {
   attendanceSummarySchema,
   type AttendanceSummaryInput,
 } from './dto/attendance-summary.schema.js';
+import type { User } from '../../generated/prisma/client.js';
 
 @Controller('attendance')
 export class AttendanceController {
   constructor(private readonly attendanceService: AttendanceService) {}
 
   @Post()
-  mark(@Body({ schema: markAttendanceSchema }) body: MarkAttendanceInput) {
-    return this.attendanceService.mark(body);
+  @UseGuards(RolesGuard)
+  @Roles('TEACHER', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  mark(@CurrentUser() user: User, @Body({ schema: markAttendanceSchema }) body: MarkAttendanceInput) {
+    return this.attendanceService.mark(user.tenantId, body);
   }
 
   @Post('bulk')
-  markBulk(@Body({ schema: markBulkAttendanceSchema }) body: MarkBulkAttendanceInput) {
-    return this.attendanceService.markBulk(body);
+  @UseGuards(RolesGuard)
+  @Roles('TEACHER', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  markBulk(
+    @CurrentUser() user: User,
+    @Body({ schema: markBulkAttendanceSchema }) body: MarkBulkAttendanceInput,
+  ) {
+    return this.attendanceService.markBulk(user.tenantId, body);
   }
 
   @Get('summary')
-  summary(@Query({ schema: attendanceSummarySchema }) query: AttendanceSummaryInput) {
-    return this.attendanceService.summary(query);
+  summary(@CurrentUser() user: User, @Query({ schema: attendanceSummarySchema }) query: AttendanceSummaryInput) {
+    return this.attendanceService.summary(user.tenantId, query);
   }
 
   @Get()
-  findAll(@Query({ schema: listAttendanceSchema }) query: ListAttendanceInput) {
-    return this.attendanceService.findAll(query);
+  findAll(@CurrentUser() user: User, @Query({ schema: listAttendanceSchema }) query: ListAttendanceInput) {
+    return this.attendanceService.findAll(user.tenantId, query);
   }
 
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.attendanceService.findOne(id);
+  findOne(@CurrentUser() user: User, @Param('id') id: string) {
+    return this.attendanceService.findOne(user.tenantId, id);
   }
 }

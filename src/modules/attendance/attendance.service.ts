@@ -14,11 +14,11 @@ const ATTENDED_STATUSES: AttendanceStatus[] = [AttendanceStatus.PRESENT, Attenda
 export class AttendanceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  mark(input: MarkAttendanceInput) {
+  mark(tenantId: string, input: MarkAttendanceInput) {
     return this.prisma.attendanceRecord.upsert({
       where: { studentId_date: { studentId: input.studentId, date: input.date } },
       create: {
-        tenantId: input.tenantId,
+        tenantId,
         studentId: input.studentId,
         date: input.date,
         status: input.status,
@@ -31,11 +31,10 @@ export class AttendanceService {
     });
   }
 
-  async markBulk(input: MarkBulkAttendanceInput) {
+  async markBulk(tenantId: string, input: MarkBulkAttendanceInput) {
     return Promise.all(
       input.records.map((record) =>
-        this.mark({
-          tenantId: input.tenantId,
+        this.mark(tenantId, {
           studentId: record.studentId,
           date: input.date,
           status: record.status,
@@ -45,10 +44,10 @@ export class AttendanceService {
     );
   }
 
-  findAll(query: ListAttendanceInput) {
+  findAll(tenantId: string, query: ListAttendanceInput) {
     return this.prisma.attendanceRecord.findMany({
       where: {
-        tenantId: query.tenantId,
+        tenantId,
         ...(query.studentId ? { studentId: query.studentId } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(query.from || query.to
@@ -64,16 +63,16 @@ export class AttendanceService {
     });
   }
 
-  findOne(id: string) {
+  findOne(tenantId: string, id: string) {
     return findOrThrow(
-      () => this.prisma.attendanceRecord.findUnique({ where: { id } }),
+      () => this.prisma.attendanceRecord.findFirst({ where: { id, tenantId } }),
       `Attendance record ${id} not found`,
     );
   }
 
-  async summary(query: AttendanceSummaryInput) {
+  async summary(tenantId: string, query: AttendanceSummaryInput) {
     const records = await this.prisma.attendanceRecord.findMany({
-      where: { tenantId: query.tenantId, studentId: query.studentId },
+      where: { tenantId, studentId: query.studentId },
       select: { status: true },
     });
 
@@ -105,7 +104,7 @@ export class AttendanceService {
     const attendancePercentage = totalDays === 0 ? 0 : Math.round((attendedDays / totalDays) * 10000) / 100;
 
     return {
-      tenantId: query.tenantId,
+      tenantId,
       studentId: query.studentId,
       totalDays,
       ...counts,
