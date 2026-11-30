@@ -4,6 +4,6 @@ import { FeesController } from './fees.controller.js';
 
 @Module({
   providers: [FeesService],
-  controllers: [FeesController]
+  controllers: [FeesController],
 })
 export class FeesModule {}

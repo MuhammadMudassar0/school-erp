@@ -1,0 +1,1 @@
+export const PAYMENT_PROVIDER_VALUES = ['JAZZCASH', 'EASYPAISA', 'RAAST', 'CASH'] as const;
