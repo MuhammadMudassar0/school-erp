@@ -11,14 +11,14 @@ import type { ListStudentsInput } from './dto/list-students.schema.js';
 export class SisService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(input: CreateStudentInput) {
-    return this.prisma.student.create({ data: input });
+  create(tenantId: string, input: CreateStudentInput) {
+    return this.prisma.student.create({ data: { ...input, tenantId } });
   }
 
-  findAll(query: ListStudentsInput) {
+  findAll(tenantId: string, query: ListStudentsInput) {
     return this.prisma.student.findMany({
       where: {
-        tenantId: query.tenantId,
+        tenantId,
         ...(query.classLabel ? { classLabel: query.classLabel } : {}),
         ...(query.status ? { status: query.status } : {}),
       },
@@ -26,20 +26,20 @@ export class SisService {
     });
   }
 
-  findOne(id: string) {
+  findOne(tenantId: string, id: string) {
     return findOrThrow(
-      () => this.prisma.student.findUnique({ where: { id } }),
+      () => this.prisma.student.findFirst({ where: { id, tenantId } }),
       `Student ${id} not found`,
     );
   }
 
-  async update(id: string, input: UpdateStudentInput) {
-    await this.findOne(id);
+  async update(tenantId: string, id: string, input: UpdateStudentInput) {
+    await this.findOne(tenantId, id);
     return this.prisma.student.update({ where: { id }, data: input });
   }
 
-  async promote(id: string, input: PromoteStudentInput) {
-    const student = await this.findOne(id);
+  async promote(tenantId: string, id: string, input: PromoteStudentInput) {
+    const student = await this.findOne(tenantId, id);
     this.assertActive(student.status, 'promoted');
     return this.prisma.student.update({
       where: { id },
@@ -47,8 +47,8 @@ export class SisService {
     });
   }
 
-  async graduate(id: string) {
-    const student = await this.findOne(id);
+  async graduate(tenantId: string, id: string) {
+    const student = await this.findOne(tenantId, id);
     this.assertActive(student.status, 'graduated');
     return this.prisma.student.update({
       where: { id },
@@ -56,8 +56,8 @@ export class SisService {
     });
   }
 
-  async transferOut(id: string) {
-    const student = await this.findOne(id);
+  async transferOut(tenantId: string, id: string) {
+    const student = await this.findOne(tenantId, id);
     this.assertActive(student.status, 'transferred out');
     return this.prisma.student.update({
       where: { id },

@@ -9,7 +9,7 @@ describe('SisService', () => {
   let service: SisService;
   const prisma = {
     student: {
-      findUnique: vi.fn(),
+      findFirst: vi.fn(),
       update: vi.fn(),
     },
   };
@@ -24,12 +24,13 @@ describe('SisService', () => {
   });
 
   it('promotes an active student to a new class/section', async () => {
-    prisma.student.findUnique.mockResolvedValue({ id: '1', status: StudentStatus.ACTIVE });
+    prisma.student.findFirst.mockResolvedValue({ id: '1', status: StudentStatus.ACTIVE });
     prisma.student.update.mockResolvedValue({ id: '1', classLabel: 'Grade 2', section: 'B' });
 
-    const result = await service.promote('1', { classLabel: 'Grade 2', section: 'B' });
+    const result = await service.promote('t1', '1', { classLabel: 'Grade 2', section: 'B' });
 
     expect(result.classLabel).toBe('Grade 2');
+    expect(prisma.student.findFirst).toHaveBeenCalledWith({ where: { id: '1', tenantId: 't1' } });
     expect(prisma.student.update).toHaveBeenCalledWith({
       where: { id: '1' },
       data: { classLabel: 'Grade 2', section: 'B' },
@@ -37,23 +38,30 @@ describe('SisService', () => {
   });
 
   it('refuses to promote a graduated student', async () => {
-    prisma.student.findUnique.mockResolvedValue({ id: '1', status: StudentStatus.GRADUATED });
+    prisma.student.findFirst.mockResolvedValue({ id: '1', status: StudentStatus.GRADUATED });
 
-    await expect(service.promote('1', { classLabel: 'Grade 2' })).rejects.toThrow(
+    await expect(service.promote('t1', '1', { classLabel: 'Grade 2' })).rejects.toThrow(
       BadRequestException,
     );
     expect(prisma.student.update).not.toHaveBeenCalled();
   });
 
   it('refuses to graduate a student who already transferred out', async () => {
-    prisma.student.findUnique.mockResolvedValue({ id: '1', status: StudentStatus.TRANSFERRED_OUT });
+    prisma.student.findFirst.mockResolvedValue({ id: '1', status: StudentStatus.TRANSFERRED_OUT });
 
-    await expect(service.graduate('1')).rejects.toThrow(BadRequestException);
+    await expect(service.graduate('t1', '1')).rejects.toThrow(BadRequestException);
   });
 
   it('throws NotFoundException for a missing student', async () => {
-    prisma.student.findUnique.mockResolvedValue(null);
+    prisma.student.findFirst.mockResolvedValue(null);
 
-    await expect(service.findOne('missing')).rejects.toThrow(NotFoundException);
+    await expect(service.findOne('t1', 'missing')).rejects.toThrow(NotFoundException);
+  });
+
+  it('throws NotFoundException for a student that belongs to a different tenant', async () => {
+    // findFirst scoped by tenantId returns null for a cross-tenant id, same as a missing one.
+    prisma.student.findFirst.mockResolvedValue(null);
+
+    await expect(service.findOne('t1', 'belongs-to-t2')).rejects.toThrow(NotFoundException);
   });
 });
