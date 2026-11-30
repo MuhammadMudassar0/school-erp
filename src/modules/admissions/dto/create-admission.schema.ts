@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { tenantIdSchema } from '../../../common/schemas/common.schema.js';
 
 export const applicantSchema = z.object({
   firstName: z.string().min(1),
@@ -14,7 +13,6 @@ export const applicantSchema = z.object({
 });
 
 export const createAdmissionSchema = z.object({
-  tenantId: tenantIdSchema,
   applicant: applicantSchema,
 });
 

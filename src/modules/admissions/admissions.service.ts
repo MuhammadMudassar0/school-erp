@@ -17,34 +17,34 @@ const ALLOWED_TRANSITIONS: Record<AdmissionStatus, AdmissionStatus[]> = {
 export class AdmissionsService {
   constructor(private readonly prisma: PrismaService) {}
 
-  create(input: CreateAdmissionInput) {
+  create(tenantId: string, input: CreateAdmissionInput) {
     return this.prisma.admission.create({
       data: {
-        tenantId: input.tenantId,
+        tenantId,
         applicant: input.applicant,
       },
     });
   }
 
-  findAll(query: ListAdmissionsInput) {
+  findAll(tenantId: string, query: ListAdmissionsInput) {
     return this.prisma.admission.findMany({
       where: {
-        tenantId: query.tenantId,
+        tenantId,
         ...(query.status ? { status: query.status } : {}),
       },
       orderBy: { createdAt: 'asc' },
     });
   }
 
-  findOne(id: string) {
+  findOne(tenantId: string, id: string) {
     return findOrThrow(
-      () => this.prisma.admission.findUnique({ where: { id } }),
+      () => this.prisma.admission.findFirst({ where: { id, tenantId } }),
       `Admission ${id} not found`,
     );
   }
 
-  async updateStatus(id: string, nextStatus: AdmissionStatus) {
-    const admission = await this.findOne(id);
+  async updateStatus(tenantId: string, id: string, nextStatus: AdmissionStatus) {
+    const admission = await this.findOne(tenantId, id);
     const allowed = ALLOWED_TRANSITIONS[admission.status];
     if (!allowed.includes(nextStatus)) {
       throw new BadRequestException(
