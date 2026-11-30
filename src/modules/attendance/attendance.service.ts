@@ -1,5 +1,6 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { findOrThrow } from '../../common/prisma/find-or-throw.js';
 import { AttendanceStatus } from '../../generated/prisma/enums.js';
 import type { MarkAttendanceInput } from './dto/mark-attendance.schema.js';
 import type { MarkBulkAttendanceInput } from './dto/mark-bulk-attendance.schema.js';
@@ -63,12 +64,11 @@ export class AttendanceService {
     });
   }
 
-  async findOne(id: string) {
-    const record = await this.prisma.attendanceRecord.findUnique({ where: { id } });
-    if (!record) {
-      throw new NotFoundException(`Attendance record ${id} not found`);
-    }
-    return record;
+  findOne(id: string) {
+    return findOrThrow(
+      () => this.prisma.attendanceRecord.findUnique({ where: { id } }),
+      `Attendance record ${id} not found`,
+    );
   }
 
   async summary(query: AttendanceSummaryInput) {

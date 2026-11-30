@@ -1,15 +1,17 @@
 import { z } from 'zod';
+import { tenantIdSchema, prismaDateSchema } from '../../../common/schemas/common.schema.js';
+import { attendanceStatusEnum } from './attendance-status.enum.js';
 import { capturedByEnum } from './mark-attendance.schema.js';
 
 export const markBulkAttendanceSchema = z.object({
-  tenantId: z.string().min(1),
-  date: z.iso.date().transform((value) => new Date(value)),
+  tenantId: tenantIdSchema,
+  date: prismaDateSchema,
   capturedBy: capturedByEnum,
   records: z
     .array(
       z.object({
         studentId: z.string().min(1),
-        status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'LEAVE']),
+        status: attendanceStatusEnum,
       }),
     )
     .min(1),

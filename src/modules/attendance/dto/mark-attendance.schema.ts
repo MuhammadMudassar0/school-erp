@@ -1,12 +1,14 @@
 import { z } from 'zod';
+import { tenantIdSchema, prismaDateSchema } from '../../../common/schemas/common.schema.js';
+import { attendanceStatusEnum } from './attendance-status.enum.js';
 
 export const capturedByEnum = z.enum(['biometric', 'rfid', 'qr', 'manual', 'facial']);
 
 export const markAttendanceSchema = z.object({
-  tenantId: z.string().min(1),
+  tenantId: tenantIdSchema,
   studentId: z.string().min(1),
-  date: z.iso.date().transform((value) => new Date(value)),
-  status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'LEAVE']),
+  date: prismaDateSchema,
+  status: attendanceStatusEnum,
   capturedBy: capturedByEnum,
 });
 

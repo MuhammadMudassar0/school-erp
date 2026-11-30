@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { findOrThrow } from '../../common/prisma/find-or-throw.js';
 import { StudentStatus } from '../../generated/prisma/enums.js';
 import type { CreateStudentInput } from './dto/create-student.schema.js';
 import type { UpdateStudentInput } from './dto/update-student.schema.js';
@@ -25,12 +26,11 @@ export class SisService {
     });
   }
 
-  async findOne(id: string) {
-    const student = await this.prisma.student.findUnique({ where: { id } });
-    if (!student) {
-      throw new NotFoundException(`Student ${id} not found`);
-    }
-    return student;
+  findOne(id: string) {
+    return findOrThrow(
+      () => this.prisma.student.findUnique({ where: { id } }),
+      `Student ${id} not found`,
+    );
   }
 
   async update(id: string, input: UpdateStudentInput) {

@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { tenantIdSchema } from '../../../common/schemas/common.schema.js';
 
 export const attendanceSummarySchema = z.object({
-  tenantId: z.string().min(1),
+  tenantId: tenantIdSchema,
   studentId: z.string().min(1),
 });
 

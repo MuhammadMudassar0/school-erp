@@ -1,10 +1,11 @@
 import { z } from 'zod';
+import { tenantIdSchema, prismaDateSchema } from '../../../common/schemas/common.schema.js';
 
 export const createStudentSchema = z.object({
-  tenantId: z.string().min(1),
+  tenantId: tenantIdSchema,
   firstName: z.string().min(1),
   lastName: z.string().min(1),
-  dateOfBirth: z.iso.date().transform((value) => new Date(value)),
+  dateOfBirth: prismaDateSchema,
   classLabel: z.string().min(1),
   section: z.string().min(1).optional(),
   guardianName: z.string().min(1),

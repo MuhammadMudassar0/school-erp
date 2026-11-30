@@ -1,11 +1,13 @@
 import { z } from 'zod';
+import { tenantIdSchema, prismaDateSchema } from '../../../common/schemas/common.schema.js';
+import { attendanceStatusEnum } from './attendance-status.enum.js';
 
 export const listAttendanceSchema = z.object({
-  tenantId: z.string().min(1),
+  tenantId: tenantIdSchema,
   studentId: z.string().min(1).optional(),
-  status: z.enum(['PRESENT', 'ABSENT', 'LATE', 'LEAVE']).optional(),
-  from: z.iso.date().transform((value) => new Date(value)).optional(),
-  to: z.iso.date().transform((value) => new Date(value)).optional(),
+  status: attendanceStatusEnum.optional(),
+  from: prismaDateSchema.optional(),
+  to: prismaDateSchema.optional(),
 });
 
 export type ListAttendanceInput = z.infer<typeof listAttendanceSchema>;

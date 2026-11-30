@@ -1,5 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { findOrThrow } from '../../common/prisma/find-or-throw.js';
 import { AdmissionStatus } from '../../generated/prisma/enums.js';
 import type { CreateAdmissionInput } from './dto/create-admission.schema.js';
 import type { ListAdmissionsInput } from './dto/list-admissions.schema.js';
@@ -35,12 +36,11 @@ export class AdmissionsService {
     });
   }
 
-  async findOne(id: string) {
-    const admission = await this.prisma.admission.findUnique({ where: { id } });
-    if (!admission) {
-      throw new NotFoundException(`Admission ${id} not found`);
-    }
-    return admission;
+  findOne(id: string) {
+    return findOrThrow(
+      () => this.prisma.admission.findUnique({ where: { id } }),
+      `Admission ${id} not found`,
+    );
   }
 
   async updateStatus(id: string, nextStatus: AdmissionStatus) {
