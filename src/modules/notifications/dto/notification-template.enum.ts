@@ -1,0 +1,7 @@
+export const NOTIFICATION_TEMPLATE_VALUES = [
+  'FEE_REMINDER',
+  'ATTENDANCE_ALERT',
+  'CIRCULAR',
+  'EXAM_RESULT',
+  'GENERAL',
+] as const;

@@ -203,3 +203,41 @@ model FeePayment {
 
   @@unique([provider, providerRef])
 }
+
+enum NotificationChannel {
+  WHATSAPP
+  SMS
+  PUSH
+}
+
+enum NotificationTemplate {
+  FEE_REMINDER
+  ATTENDANCE_ALERT
+  CIRCULAR
+  EXAM_RESULT
+  GENERAL
+}
+
+enum NotificationStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+}
+
+model Notification {
+  id             String               @id @default(cuid())
+  tenantId       String
+  recipientPhone String
+  channel        NotificationChannel
+  template       NotificationTemplate
+  payload        Json // template variables, e.g. { "studentName": "...", "amountDue": "..." }
+  status         NotificationStatus   @default(QUEUED)
+  attempts       Int                  @default(0)
+  failureReason  String?
+  sentAt         DateTime?
+  deliveredAt    DateTime?
+  createdAt      DateTime             @default(now())
+
+  @@index([tenantId, status])
+}
