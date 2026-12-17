@@ -11,35 +11,46 @@ import {
 } from './dto/update-delivery-status.schema.js';
 import type { User } from '../../generated/prisma/client.js';
 
+// Notifications have no per-recipient ownership link (they're keyed by
+// recipientPhone, not a Student/User id), so there's no way to safely scope
+// them to a STUDENT/PARENT caller — the whole module stays staff-only.
+const STAFF_ROLES = ['TEACHER', 'PRINCIPAL', 'ACCOUNTANT', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN'] as const;
+
 @Controller('notifications')
 export class NotificationsController {
   constructor(private readonly notificationsService: NotificationsService) {}
 
   @Post()
   @UseGuards(RolesGuard)
-  @Roles('TEACHER', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('TEACHER', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   send(@CurrentUser() user: User, @Body({ schema: sendNotificationSchema }) body: SendNotificationInput) {
     return this.notificationsService.send(user.tenantId, body);
   }
 
   @Get()
+  @UseGuards(RolesGuard)
+  @Roles(...STAFF_ROLES)
   findAll(@CurrentUser() user: User, @Query({ schema: listNotificationsSchema }) query: ListNotificationsInput) {
     return this.notificationsService.findAll(user.tenantId, query);
   }
 
   @Get(':id')
+  @UseGuards(RolesGuard)
+  @Roles(...STAFF_ROLES)
   findOne(@CurrentUser() user: User, @Param('id') id: string) {
     return this.notificationsService.findOne(user.tenantId, id);
   }
 
   @Post(':id/retry')
   @UseGuards(RolesGuard)
-  @Roles('TEACHER', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('TEACHER', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   retry(@CurrentUser() user: User, @Param('id') id: string) {
     return this.notificationsService.retry(user.tenantId, id);
   }
 
   @Patch(':id/delivery-status')
+  @UseGuards(RolesGuard)
+  @Roles(...STAFF_ROLES)
   updateDeliveryStatus(
     @CurrentUser() user: User,
     @Param('id') id: string,

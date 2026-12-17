@@ -1,40 +1,57 @@
 import { Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { findOrThrow } from '../../common/prisma/find-or-throw.js';
+import { StudentScopeService } from '../../common/auth/student-scope.service.js';
 import { FeeInvoiceStatus } from '../../generated/prisma/enums.js';
 import { Prisma } from '../../generated/prisma/client.js';
+import type { User } from '../../generated/prisma/client.js';
 import type { CreateFeeInvoiceInput } from './dto/create-fee-invoice.schema.js';
 import type { ListFeeInvoicesInput } from './dto/list-fee-invoices.schema.js';
 import type { RecordPaymentInput } from './dto/record-payment.schema.js';
 
 @Injectable()
 export class FeesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly studentScope: StudentScopeService,
+  ) {}
 
   create(tenantId: string, input: CreateFeeInvoiceInput) {
     return this.prisma.feeInvoice.create({ data: { ...input, tenantId } });
   }
 
-  findAll(tenantId: string, query: ListFeeInvoicesInput) {
+  async findAll(user: User, query: ListFeeInvoicesInput) {
+    const studentFilter = await this.studentScope.resolveStudentFilter(user, query.studentId);
+
     return this.prisma.feeInvoice.findMany({
       where: {
-        tenantId,
-        ...(query.studentId ? { studentId: query.studentId } : {}),
+        tenantId: user.tenantId,
+        ...(studentFilter
+          ? Array.isArray(studentFilter)
+            ? { studentId: { in: studentFilter } }
+            : { studentId: studentFilter }
+          : {}),
         ...(query.status ? { status: query.status } : {}),
       },
       orderBy: { dueDate: 'asc' },
     });
   }
 
-  findOne(tenantId: string, id: string) {
-    return findOrThrow(
-      () => this.prisma.feeInvoice.findFirst({ where: { id, tenantId }, include: { payments: true } }),
+  async findOne(user: User, id: string) {
+    const invoice = await findOrThrow(
+      () =>
+        this.prisma.feeInvoice.findFirst({ where: { id, tenantId: user.tenantId }, include: { payments: true } }),
       `Fee invoice ${id} not found`,
     );
+    await this.studentScope.assertCanAccessStudent(user, invoice.studentId);
+    return invoice;
   }
 
   async recordPayment(tenantId: string, invoiceId: string, input: RecordPaymentInput) {
-    const invoice = await this.findOne(tenantId, invoiceId);
+    const invoice = await findOrThrow(
+      () => this.prisma.feeInvoice.findFirst({ where: { id: invoiceId, tenantId }, include: { payments: true } }),
+      `Fee invoice ${invoiceId} not found`,
+    );
 
     return this.prisma.$transaction(async (tx) => {
       const payment = await this.createPaymentIdempotently(tx, invoiceId, input);

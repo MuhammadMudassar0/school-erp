@@ -17,7 +17,7 @@ export class ExamsController {
 
   @Post()
   @UseGuards(RolesGuard)
-  @Roles('TEACHER', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('TEACHER', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   create(@CurrentUser() user: User, @Body({ schema: createExamSchema }) body: CreateExamInput) {
     return this.examsService.create(user.tenantId, body);
   }
@@ -32,7 +32,7 @@ export class ExamsController {
     @CurrentUser() user: User,
     @Query({ schema: listStudentResultsSchema }) query: ListStudentResultsInput,
   ) {
-    return this.examsService.findResultsForStudent(user.tenantId, query);
+    return this.examsService.findResultsForStudent(user, query);
   }
 
   @Get(':id')
@@ -42,7 +42,7 @@ export class ExamsController {
 
   @Post(':id/results')
   @UseGuards(RolesGuard)
-  @Roles('TEACHER', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('TEACHER', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   recordResult(
     @CurrentUser() user: User,
     @Param('id') id: string,
@@ -51,7 +51,10 @@ export class ExamsController {
     return this.examsService.recordResult(user.tenantId, id, body);
   }
 
+  // Exposes every student's result for this exam — never self-service.
   @Get(':id/rank-list')
+  @UseGuards(RolesGuard)
+  @Roles('TEACHER', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   rankList(@CurrentUser() user: User, @Param('id') id: string) {
     return this.examsService.rankList(user.tenantId, id);
   }

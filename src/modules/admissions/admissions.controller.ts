@@ -11,7 +11,12 @@ import {
 } from './dto/update-admission-status.schema.js';
 import type { User } from '../../generated/prisma/client.js';
 
+// Applicant data (guardian contact, etc.) is staff-only — never STUDENT/PARENT.
+const STAFF_ROLES = ['TEACHER', 'ACCOUNTANT', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN'] as const;
+
 @Controller('admissions')
+@UseGuards(RolesGuard)
+@Roles(...STAFF_ROLES)
 export class AdmissionsController {
   constructor(private readonly admissionsService: AdmissionsService) {}
 
@@ -31,8 +36,7 @@ export class AdmissionsController {
   }
 
   @Patch(':id/status')
-  @UseGuards(RolesGuard)
-  @Roles('CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   updateStatus(
     @CurrentUser() user: User,
     @Param('id') id: string,

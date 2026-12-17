@@ -1,7 +1,9 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { findOrThrow } from '../../common/prisma/find-or-throw.js';
+import { StudentScopeService } from '../../common/auth/student-scope.service.js';
 import { StudentStatus } from '../../generated/prisma/enums.js';
+import type { User } from '../../generated/prisma/client.js';
 import type { CreateStudentInput } from './dto/create-student.schema.js';
 import type { UpdateStudentInput } from './dto/update-student.schema.js';
 import type { PromoteStudentInput } from './dto/promote-student.schema.js';
@@ -9,21 +11,35 @@ import type { ListStudentsInput } from './dto/list-students.schema.js';
 
 @Injectable()
 export class SisService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly studentScope: StudentScopeService,
+  ) {}
 
   create(tenantId: string, input: CreateStudentInput) {
     return this.prisma.student.create({ data: { ...input, tenantId } });
   }
 
-  findAll(tenantId: string, query: ListStudentsInput) {
+  async findAllForUser(user: User, query: ListStudentsInput) {
+    const studentFilter = await this.studentScope.resolveStudentFilter(user, undefined);
+
     return this.prisma.student.findMany({
       where: {
-        tenantId,
+        tenantId: user.tenantId,
+        ...(studentFilter
+          ? { id: Array.isArray(studentFilter) ? { in: studentFilter } : studentFilter }
+          : {}),
         ...(query.classLabel ? { classLabel: query.classLabel } : {}),
         ...(query.status ? { status: query.status } : {}),
       },
       orderBy: { createdAt: 'asc' },
     });
+  }
+
+  async findOneForUser(user: User, id: string) {
+    const student = await this.findOne(user.tenantId, id);
+    await this.studentScope.assertCanAccessStudent(user, student.id);
+    return student;
   }
 
   findOne(tenantId: string, id: string) {

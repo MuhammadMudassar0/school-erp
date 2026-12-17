@@ -1,7 +1,9 @@
 import { z } from 'zod';
 
 export const listStudentResultsSchema = z.object({
-  studentId: z.string().min(1),
+  // Optional: a STUDENT/PARENT caller without one gets their own (or their
+  // child's) results; any other role must pass one explicitly.
+  studentId: z.string().min(1).optional(),
 });
 
 export type ListStudentResultsInput = z.infer<typeof listStudentResultsSchema>;

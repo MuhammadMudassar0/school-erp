@@ -6,6 +6,7 @@ export const capturedByEnum = z.enum(['biometric', 'rfid', 'qr', 'manual', 'faci
 
 export const markAttendanceSchema = z.object({
   studentId: z.string().min(1),
+  subjectId: z.string().min(1),
   date: prismaDateSchema,
   status: attendanceStatusEnum,
   capturedBy: capturedByEnum,

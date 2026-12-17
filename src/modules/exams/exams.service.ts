@@ -1,15 +1,20 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service.js';
 import { findOrThrow } from '../../common/prisma/find-or-throw.js';
+import { StudentScopeService } from '../../common/auth/student-scope.service.js';
 import { ExamScheme } from '../../generated/prisma/enums.js';
 import { gradeFromMarks, equivalencePercentageFor } from './grading-engine.js';
+import type { User } from '../../generated/prisma/client.js';
 import type { CreateExamInput } from './dto/create-exam.schema.js';
 import type { RecordResultInput } from './dto/record-result.schema.js';
 import type { ListStudentResultsInput } from './dto/list-student-results.schema.js';
 
 @Injectable()
 export class ExamsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly studentScope: StudentScopeService,
+  ) {}
 
   create(tenantId: string, input: CreateExamInput) {
     return this.prisma.exam.create({ data: { ...input, tenantId } });
@@ -60,9 +65,17 @@ export class ExamsService {
     return withScore.sort((a, b) => b.score - a.score);
   }
 
-  findResultsForStudent(tenantId: string, query: ListStudentResultsInput) {
+  async findResultsForStudent(user: User, query: ListStudentResultsInput) {
+    const studentFilter = await this.studentScope.resolveStudentFilter(user, query.studentId);
+    if (!studentFilter) {
+      throw new BadRequestException('studentId is required');
+    }
+
     return this.prisma.examResult.findMany({
-      where: { tenantId, studentId: query.studentId },
+      where: {
+        tenantId: user.tenantId,
+        studentId: Array.isArray(studentFilter) ? { in: studentFilter } : studentFilter,
+      },
       include: { exam: true },
       orderBy: { exam: { createdAt: 'desc' } },
     });

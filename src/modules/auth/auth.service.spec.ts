@@ -7,9 +7,16 @@ import { PrismaService } from '../../prisma/prisma.service.js';
 
 describe('AuthService', () => {
   let service: AuthService;
+  const tx = {
+    user: { create: vi.fn() },
+    student: { update: vi.fn() },
+    parentStudentLink: { createMany: vi.fn() },
+  };
   const prisma = {
     tenant: { findUnique: vi.fn() },
     user: { findUnique: vi.fn(), create: vi.fn() },
+    student: { findFirst: vi.fn(), count: vi.fn() },
+    $transaction: vi.fn((fn: (tx: unknown) => unknown) => fn(tx)),
   };
   const hashMock = vi.fn();
   const verifyMock = vi.fn();
@@ -19,6 +26,7 @@ describe('AuthService', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(tx));
     const module: TestingModule = await Test.createTestingModule({
       providers: [
         AuthService,
@@ -36,7 +44,7 @@ describe('AuthService', () => {
       prisma.tenant.findUnique.mockResolvedValue({ id: 't1' });
       prisma.user.findUnique.mockResolvedValue(null);
       hashMock.mockResolvedValue('hashed');
-      prisma.user.create.mockResolvedValue({ id: 'u1' });
+      tx.user.create.mockResolvedValue({ id: 'u1' });
       issueMock.mockResolvedValue({ accessToken: 'tok', expiresIn: 3600 });
 
       const result = await service.register({

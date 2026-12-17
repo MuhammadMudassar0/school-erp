@@ -40,6 +40,7 @@ enum UserRole {
   SUPER_ADMIN
   TRUST_ADMIN
   CAMPUS_ADMIN
+  PRINCIPAL
   TEACHER
   ACCOUNTANT
   PARENT
@@ -55,6 +56,12 @@ model User {
   phone        String?
   role         UserRole
   createdAt    DateTime @default(now())
+
+  // Set only for role STUDENT: the student's own record, for self-service scoping.
+  studentProfile   Student?
+  // Set only for role PARENT: the child(ren) this account may view.
+  parentLinks      ParentStudentLink[]
+  classAssignments ClassTeacherAssignment[]
 
   @@index([tenantId])
 }
@@ -98,12 +105,66 @@ model Student {
   status        StudentStatus @default(ACTIVE)
   createdAt     DateTime      @default(now())
 
-  attendance AttendanceRecord[]
-  grades     ExamResult[]
-  invoices   FeeInvoice[]
+  // The STUDENT-role login for this student, if the school has issued one.
+  userId String? @unique
+  user   User?   @relation(fields: [userId], references: [id])
+
+  parentLinks     ParentStudentLink[]
+  attendance      AttendanceRecord[]
+  grades          ExamResult[]
+  invoices        FeeInvoice[]
+  roomAllocations RoomAllocation[]
+  bookCheckouts   BookCheckout[]
 
   @@index([tenantId, classLabel])
   @@index([tenantId, status])
+}
+
+// A PARENT-role account can be linked to more than one child.
+model ParentStudentLink {
+  id           String   @id @default(cuid())
+  tenantId     String
+  parentUserId String
+  parentUser   User     @relation(fields: [parentUserId], references: [id])
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@unique([parentUserId, studentId])
+  @@index([tenantId])
+}
+
+// One subject per class/grade (e.g. "Math" for Class 8 and "Math" for Class 9
+// are two separate rows), since a subject's teacher and timing differ by class.
+model Subject {
+  id         String   @id @default(cuid())
+  tenantId   String
+  name       String
+  classLabel String
+  createdAt  DateTime @default(now())
+
+  attendance       AttendanceRecord[]
+  classAssignments ClassTeacherAssignment[]
+
+  @@unique([tenantId, classLabel, name])
+  @@index([tenantId, classLabel])
+}
+
+// Which teacher covers a subject for a given class/section — lets a TEACHER's
+// attendance-marking and result-recording be scoped to only what they teach.
+model ClassTeacherAssignment {
+  id         String   @id @default(cuid())
+  tenantId   String
+  teacherId  String
+  teacher    User     @relation(fields: [teacherId], references: [id])
+  subjectId  String
+  subject    Subject  @relation(fields: [subjectId], references: [id])
+  classLabel String
+  section    String?
+  createdAt  DateTime @default(now())
+
+  @@unique([teacherId, subjectId, classLabel, section])
+  @@index([tenantId, classLabel])
 }
 
 enum AttendanceStatus {
@@ -118,13 +179,18 @@ model AttendanceRecord {
   tenantId   String
   studentId  String
   student    Student          @relation(fields: [studentId], references: [id])
+  subjectId  String
+  subject    Subject          @relation(fields: [subjectId], references: [id])
   date       DateTime
   status     AttendanceStatus
   capturedBy String // biometric | rfid | qr | manual | facial
   createdAt  DateTime         @default(now())
 
-  @@unique([studentId, date])
+  // One mark per student, per subject, per day — a student can be PRESENT in
+  // Math and ABSENT in Science on the same date.
+  @@unique([studentId, subjectId, date])
   @@index([tenantId, date])
+  @@index([subjectId])
 }
 
 enum ExamScheme {
@@ -238,6 +304,177 @@ model Notification {
   sentAt         DateTime?
   deliveredAt    DateTime?
   createdAt      DateTime             @default(now())
+
+  @@index([tenantId, status])
+}
+
+// --- HR ---
+
+enum StaffStatus {
+  ACTIVE
+  ON_LEAVE
+  TERMINATED
+}
+
+model StaffMember {
+  id          String      @id @default(cuid())
+  tenantId    String
+  firstName   String
+  lastName    String
+  designation String
+  department  String
+  phone       String
+  email       String?
+  joinDate    DateTime
+  status      StaffStatus @default(ACTIVE)
+  createdAt   DateTime    @default(now())
+
+  @@index([tenantId, status])
+}
+
+// --- Library ---
+
+model Book {
+  id              String   @id @default(cuid())
+  tenantId        String
+  title           String
+  author          String
+  isbn            String?
+  totalCopies     Int
+  availableCopies Int
+  createdAt       DateTime @default(now())
+
+  checkouts BookCheckout[]
+
+  @@index([tenantId])
+}
+
+model BookCheckout {
+  id           String    @id @default(cuid())
+  tenantId     String
+  bookId       String
+  book         Book      @relation(fields: [bookId], references: [id])
+  studentId    String
+  student      Student   @relation(fields: [studentId], references: [id])
+  checkoutDate DateTime  @default(now())
+  dueDate      DateTime
+  returnedAt   DateTime?
+
+  @@index([tenantId, bookId])
+  @@index([tenantId, studentId])
+}
+
+// --- Transport ---
+
+model Route {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  stops     Json // ordered list of stop names/coords
+  createdAt DateTime @default(now())
+
+  vehicles Vehicle[]
+
+  @@index([tenantId])
+}
+
+model Vehicle {
+  id          String   @id @default(cuid())
+  tenantId    String
+  plateNumber String
+  capacity    Int
+  driverName  String
+  routeId     String?
+  route       Route?   @relation(fields: [routeId], references: [id])
+  createdAt   DateTime @default(now())
+
+  @@index([tenantId])
+  @@index([routeId])
+}
+
+// --- Hostel ---
+
+model Room {
+  id         String   @id @default(cuid())
+  tenantId   String
+  building   String
+  roomNumber String
+  capacity   Int
+  createdAt  DateTime @default(now())
+
+  allocations RoomAllocation[]
+
+  @@unique([tenantId, building, roomNumber])
+}
+
+model RoomAllocation {
+  id          String    @id @default(cuid())
+  tenantId    String
+  roomId      String
+  room        Room      @relation(fields: [roomId], references: [id])
+  studentId   String
+  student     Student   @relation(fields: [studentId], references: [id])
+  allocatedAt DateTime  @default(now())
+  vacatedAt   DateTime?
+
+  @@index([tenantId, roomId])
+  @@index([tenantId, studentId])
+}
+
+// --- Inventory ---
+
+model InventoryItem {
+  id        String   @id @default(cuid())
+  tenantId  String
+  name      String
+  category  String
+  quantity  Int      @default(0)
+  unit      String
+  createdAt DateTime @default(now())
+
+  movements StockMovement[]
+
+  @@index([tenantId, category])
+}
+
+enum StockMovementReason {
+  PURCHASE
+  ISSUE
+  RETURN
+  ADJUSTMENT
+  DAMAGE
+}
+
+model StockMovement {
+  id        String               @id @default(cuid())
+  tenantId  String
+  itemId    String
+  item      InventoryItem        @relation(fields: [itemId], references: [id])
+  delta     Int // positive = stock in, negative = stock out
+  reason    StockMovementReason
+  notes     String?
+  createdAt DateTime             @default(now())
+
+  @@index([tenantId, itemId])
+}
+
+// --- Compliance ---
+
+enum ComplianceFilingStatus {
+  PENDING
+  FILED
+  OVERDUE
+}
+
+model ComplianceFiling {
+  id        String                 @id @default(cuid())
+  tenantId  String
+  title     String
+  province  String // Punjab | Sindh | KP | Balochistan | Islamabad
+  dueDate   DateTime
+  status    ComplianceFilingStatus @default(PENDING)
+  notes     String?
+  createdAt DateTime               @default(now())
 
   @@index([tenantId, status])
 }

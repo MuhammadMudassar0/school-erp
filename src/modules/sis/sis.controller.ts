@@ -14,21 +14,25 @@ export class SisController {
   constructor(private readonly sisService: SisService) {}
 
   @Post()
+  @UseGuards(RolesGuard)
+  @Roles('PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   create(@CurrentUser() user: User, @Body({ schema: createStudentSchema }) body: CreateStudentInput) {
     return this.sisService.create(user.tenantId, body);
   }
 
   @Get()
   findAll(@CurrentUser() user: User, @Query({ schema: listStudentsSchema }) query: ListStudentsInput) {
-    return this.sisService.findAll(user.tenantId, query);
+    return this.sisService.findAllForUser(user, query);
   }
 
   @Get(':id')
   findOne(@CurrentUser() user: User, @Param('id') id: string) {
-    return this.sisService.findOne(user.tenantId, id);
+    return this.sisService.findOneForUser(user, id);
   }
 
   @Patch(':id')
+  @UseGuards(RolesGuard)
+  @Roles('TEACHER', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   update(
     @CurrentUser() user: User,
     @Param('id') id: string,
@@ -39,7 +43,7 @@ export class SisController {
 
   @Patch(':id/promote')
   @UseGuards(RolesGuard)
-  @Roles('CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   promote(
     @CurrentUser() user: User,
     @Param('id') id: string,
@@ -50,14 +54,14 @@ export class SisController {
 
   @Patch(':id/graduate')
   @UseGuards(RolesGuard)
-  @Roles('CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   graduate(@CurrentUser() user: User, @Param('id') id: string) {
     return this.sisService.graduate(user.tenantId, id);
   }
 
   @Patch(':id/transfer-out')
   @UseGuards(RolesGuard)
-  @Roles('CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   transferOut(@CurrentUser() user: User, @Param('id') id: string) {
     return this.sisService.transferOut(user.tenantId, id);
   }

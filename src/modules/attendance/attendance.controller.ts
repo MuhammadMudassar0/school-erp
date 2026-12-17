@@ -21,33 +21,33 @@ export class AttendanceController {
 
   @Post()
   @UseGuards(RolesGuard)
-  @Roles('TEACHER', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('TEACHER', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   mark(@CurrentUser() user: User, @Body({ schema: markAttendanceSchema }) body: MarkAttendanceInput) {
-    return this.attendanceService.mark(user.tenantId, body);
+    return this.attendanceService.mark(user, body);
   }
 
   @Post('bulk')
   @UseGuards(RolesGuard)
-  @Roles('TEACHER', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
+  @Roles('TEACHER', 'PRINCIPAL', 'CAMPUS_ADMIN', 'TRUST_ADMIN', 'SUPER_ADMIN')
   markBulk(
     @CurrentUser() user: User,
     @Body({ schema: markBulkAttendanceSchema }) body: MarkBulkAttendanceInput,
   ) {
-    return this.attendanceService.markBulk(user.tenantId, body);
+    return this.attendanceService.markBulk(user, body);
   }
 
   @Get('summary')
   summary(@CurrentUser() user: User, @Query({ schema: attendanceSummarySchema }) query: AttendanceSummaryInput) {
-    return this.attendanceService.summary(user.tenantId, query);
+    return this.attendanceService.summary(user, query);
   }
 
   @Get()
   findAll(@CurrentUser() user: User, @Query({ schema: listAttendanceSchema }) query: ListAttendanceInput) {
-    return this.attendanceService.findAll(user.tenantId, query);
+    return this.attendanceService.findAll(user, query);
   }
 
   @Get(':id')
   findOne(@CurrentUser() user: User, @Param('id') id: string) {
-    return this.attendanceService.findOne(user.tenantId, id);
+    return this.attendanceService.findOne(user, id);
   }
 }

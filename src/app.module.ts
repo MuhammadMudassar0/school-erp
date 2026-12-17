@@ -4,6 +4,8 @@ import { createObserveModule } from '@nestjs/observe';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { StudentScopeModule } from './common/auth/student-scope.module.js';
+import { SubjectsModule } from './modules/subjects/subjects.module.js';
 import { AdmissionsModule } from './modules/admissions/admissions.module.js';
 import { SisModule } from './modules/sis/sis.module.js';
 import { AttendanceModule } from './modules/attendance/attendance.module.js';
@@ -32,6 +34,8 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
       serviceId: 'school-erp-api',
     }),
     PrismaModule,
+    StudentScopeModule,
+    SubjectsModule,
     AdmissionsModule,
     SisModule,
     AttendanceModule,

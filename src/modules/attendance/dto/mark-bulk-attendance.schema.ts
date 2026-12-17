@@ -4,6 +4,8 @@ import { attendanceStatusEnum } from './attendance-status.enum.js';
 import { capturedByEnum } from './mark-attendance.schema.js';
 
 export const markBulkAttendanceSchema = z.object({
+  subjectId: z.string().min(1),
+  classLabel: z.string().min(1),
   date: prismaDateSchema,
   capturedBy: capturedByEnum,
   records: z

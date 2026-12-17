@@ -3,6 +3,7 @@ import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { ExamsService } from './exams.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
+import { StudentScopeService } from '../../common/auth/student-scope.service.js';
 import { ExamScheme } from '../../generated/prisma/enums.js';
 
 describe('ExamsService', () => {
@@ -15,11 +16,20 @@ describe('ExamsService', () => {
       upsert: vi.fn(),
     },
   };
+  const studentScope = {
+    ownStudentIds: vi.fn().mockResolvedValue(null),
+    assertCanAccessStudent: vi.fn().mockResolvedValue(undefined),
+    resolveStudentFilter: vi.fn().mockResolvedValue(undefined),
+  };
 
   beforeEach(async () => {
     vi.clearAllMocks();
     const module: TestingModule = await Test.createTestingModule({
-      providers: [ExamsService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        ExamsService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: StudentScopeService, useValue: studentScope },
+      ],
     }).compile();
 
     service = module.get(ExamsService);

@@ -3,11 +3,19 @@ import { NotFoundException } from '@nestjs/common';
 import { vi } from 'vitest';
 import { FeesService } from './fees.service.js';
 import { PrismaService } from '../../prisma/prisma.service.js';
-import { FeeInvoiceStatus } from '../../generated/prisma/enums.js';
+import { StudentScopeService } from '../../common/auth/student-scope.service.js';
+import { FeeInvoiceStatus, UserRole } from '../../generated/prisma/enums.js';
 import { Prisma } from '../../generated/prisma/client.js';
+import type { User } from '../../generated/prisma/client.js';
 
 describe('FeesService', () => {
   let service: FeesService;
+  const adminUser = { id: 'u1', tenantId: 't1', role: UserRole.CAMPUS_ADMIN } as User;
+  const studentScope = {
+    ownStudentIds: vi.fn().mockResolvedValue(null),
+    assertCanAccessStudent: vi.fn().mockResolvedValue(undefined),
+    resolveStudentFilter: vi.fn().mockResolvedValue(undefined),
+  };
   const tx = {
     feePayment: {
       create: vi.fn(),
@@ -29,7 +37,11 @@ describe('FeesService', () => {
     vi.clearAllMocks();
     prisma.$transaction.mockImplementation((fn: (tx: unknown) => unknown) => fn(tx));
     const module: TestingModule = await Test.createTestingModule({
-      providers: [FeesService, { provide: PrismaService, useValue: prisma }],
+      providers: [
+        FeesService,
+        { provide: PrismaService, useValue: prisma },
+        { provide: StudentScopeService, useValue: studentScope },
+      ],
     }).compile();
 
     service = module.get(FeesService);
@@ -92,13 +104,13 @@ describe('FeesService', () => {
   it('throws NotFoundException for a missing invoice', async () => {
     prisma.feeInvoice.findFirst.mockResolvedValue(null);
 
-    await expect(service.findOne('t1', 'missing')).rejects.toThrow(NotFoundException);
+    await expect(service.findOne(adminUser, 'missing')).rejects.toThrow(NotFoundException);
   });
 
   it('throws NotFoundException for an invoice that belongs to a different tenant', async () => {
     // findFirst scoped by tenantId returns null for a cross-tenant id, same as a missing one.
     prisma.feeInvoice.findFirst.mockResolvedValue(null);
 
-    await expect(service.findOne('t1', 'belongs-to-t2')).rejects.toThrow(NotFoundException);
+    await expect(service.findOne(adminUser, 'belongs-to-t2')).rejects.toThrow(NotFoundException);
   });
 });
